@@ -151,6 +151,23 @@ final class ProposalTools extends AbstractTools
         });
     }
 
+    public function proposals_pdf(int $id): array
+    {
+        return $this->guard('proposals_pdf', ['read', 'proposals'], compact('id'), function (ReadScope $scope) use ($id) {
+            $this->requireVisibleRow($scope, 'proposals', $id, 'Proposal');
+
+            $this->CI->load->model('proposals_model');
+            $proposal = $this->CI->proposals_model->get($id);
+            if (! $proposal) {
+                $this->fail('Proposal ' . $id . ' not found.');
+            }
+            // A proposal to a lead has no customer language to switch to.
+            $clientId = $proposal->rel_type === 'customer' ? (int) $proposal->rel_id : 0;
+
+            return ['id' => $id] + $this->renderPdf(fn () => proposal_pdf($proposal), format_proposal_number($id), $clientId);
+        });
+    }
+
     // ----------------------------------------------------------------- writes
 
     public function proposals_create(array $fields): array

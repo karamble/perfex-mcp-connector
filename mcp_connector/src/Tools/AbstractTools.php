@@ -293,6 +293,49 @@ abstract class AbstractTools
         return [$newitems, round($subtotal, 2)];
     }
 
+    // ------------------------------------------------- documents
+
+    /**
+     * Render a sales document through Perfex's own PDF class and return it
+     * base64-encoded. $render returns the object invoice_pdf()/estimate_pdf()
+     * /credit_note_pdf()/proposal_pdf() build; the pdf helper is loaded first
+     * (it is not in Perfex's autoload list). Rendering only, exactly what the
+     * admin "Download PDF" does: nothing is marked sent or viewed, no email.
+     * With a customer id the document renders in that customer's language,
+     * as the PDF behind their invoice link does.
+     */
+    protected function renderPdf(callable $render, string $number, int $clientId = 0): array
+    {
+        if (! function_exists('invoice_pdf')) {
+            $this->CI->load->helper('pdf');
+        }
+        if ($clientId > 0 && function_exists('load_client_language')) {
+            load_client_language($clientId);
+        }
+        try {
+            $bytes = (string) $render()->Output('', 'S');
+        } catch (\Exception $e) {
+            // Perfex's own controllers surface these (a missing logo image is
+            // the classic one) rather than a blank internal error.
+            $this->fail('PDF rendering failed for ' . $number . ': ' . $e->getMessage());
+        }
+        if (! str_starts_with($bytes, '%PDF')) {
+            $this->fail('Perfex did not return a PDF for ' . $number . '.');
+        }
+        $stem = function_exists('slug_it')
+            ? mb_strtoupper(slug_it($number), 'UTF-8')
+            : (string) preg_replace('/[^A-Za-z0-9-]+/', '-', $number);
+
+        return [
+            'number'         => $number,
+            'filename'       => $stem . '.pdf',
+            'mime'           => 'application/pdf',
+            'size_bytes'     => strlen($bytes),
+            'sha256'         => hash('sha256', $bytes),
+            'content_base64' => base64_encode($bytes),
+        ];
+    }
+
     // ------------------------------------------------- shared validation
 
     /**

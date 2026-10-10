@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 - 2026-10-10
+
+- Documents as files: `invoices_pdf`, `estimates_pdf`, `credit_notes_pdf` and
+  `proposals_pdf` render through Perfex's own PDF classes (the admin
+  download, in the customer's language) and return the file as base64 with
+  filename, size and sha256; `expenses_get_receipt` returns an expense's
+  stored receipt, the read side of `expenses_attach_receipt`, under the same
+  5 MiB cap and confined to the expense upload directory. All five are reads
+  under the existing visibility rules; nothing is marked sent or viewed.
+  115 tools.
+- Migration renumbered to 110 (no schema change).
+
 ## 1.0.0 - 2026-09-02
 
 First public release, MIT licensed. Everything below was built and run

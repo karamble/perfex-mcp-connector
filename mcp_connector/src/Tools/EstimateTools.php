@@ -57,6 +57,25 @@ final class EstimateTools extends AbstractTools
         );
     }
 
+    public function estimates_pdf(int $id): array
+    {
+        return $this->guard(
+            'estimates_pdf',
+            ['read', 'estimates'],
+            compact('id'),
+            function (ReadScope $scope) use ($id) {
+                $this->CI->load->model('estimates_model');
+                $estimate = $this->CI->estimates_model->get($id);
+                if (! $estimate) {
+                    throw new ToolCallException('Estimate ' . $id . ' not found.');
+                }
+                $this->assertVisible($scope, 'estimates', $id, 'Estimate');
+
+                return ['id' => $id] + $this->renderPdf(fn () => estimate_pdf($estimate), format_estimate_number($id), (int) $estimate->clientid);
+            }
+        );
+    }
+
     /**
      * Create a DRAFT estimate. Per-item tax and discounts are not handled here.
      */

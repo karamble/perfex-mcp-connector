@@ -12,7 +12,7 @@
 require __DIR__ . '/perfex_stubs.php';
 require __DIR__ . '/../mcp_connector/vendor/autoload.php';
 
-define('MCP_CONNECTOR_VERSION', '1.0.0');
+define('MCP_CONNECTOR_VERSION', '1.1.0');
 
 use Mcp\Server\Transport\StreamableHttpTransport;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -217,7 +217,13 @@ assert_true('destructive tool NOT advertised (destructive off)', ! in_array('cus
 assert_true('destructive tool NOT advertised (expenses_delete)', ! in_array('expenses_delete', $names, true));
 assert_true('destructive tool NOT advertised (credit_notes_unapply)', ! in_array('credit_notes_unapply', $names, true));
 assert_true('subscriptions_delete never advertised (upstream raw-SQL bug)', ! in_array('subscriptions_delete', $names, true));
-assert_true('read+write set = 92 tools', count($names) === 92);
+assert_true('read+write set = 97 tools', count($names) === 97);
+// v1.1.0 document reads: advertised, and read-only so they survive any
+// write/destructive switch.
+$byName = array_column($r['json']['result']['tools'] ?? [], null, 'name');
+foreach (['invoices_pdf', 'estimates_pdf', 'credit_notes_pdf', 'proposals_pdf', 'expenses_get_receipt'] as $doc) {
+    assert_true($doc . ' advertised read-only', ($byName[$doc]['annotations']['readOnlyHint'] ?? null) === true);
+}
 // Every advertised tool binds to an existing handler method with parameters
 // matching its schema properties - the SDK maps arguments by name, so a
 // rename on either side silently breaks the call.
@@ -290,6 +296,50 @@ $r = mcp_call('tools/call', ['name' => 'subscriptions_list', 'arguments' => []])
 assert_true('subscriptions_list strips hash from rows', ! array_key_exists('hash', $r['json']['result']['structuredContent']['data'][0] ?? ['hash' => 1]));
 $r = mcp_call('tools/call', ['name' => 'custom_fields_list', 'arguments' => ['fieldto' => 'proposals']]);
 assert_true('custom_fields_list rejects an unknown fieldto at the schema', ($r['json']['result']['isError'] ?? false) === true || isset($r['json']['error']));
+
+// 5d) v1.1.0 document reads: each PDF tool renders through the Perfex helper,
+// names the file with Perfex's number format, and returns bytes that decode
+// back to a PDF; the customer's language is loaded first.
+$ci->invoices_model->canned[1]     = (object) ['id' => 1, 'clientid' => 1];
+$ci->estimates_model->canned[1]    = (object) ['id' => 1, 'clientid' => 1];
+$ci->credit_notes_model->canned[1] = (object) ['id' => 1, 'clientid' => 1];
+$ci->proposals_model->canned[1]    = (object) ['id' => 1, 'rel_type' => 'lead', 'rel_id' => 3];
+$pdfSmokes = [
+    ['invoices_pdf', 'INV-000001.pdf', 'invoice', 1],
+    ['estimates_pdf', 'EST-000001.pdf', 'estimate', 1],
+    ['credit_notes_pdf', 'CN-000001.pdf', 'credit_note', 1],
+    ['proposals_pdf', 'PRO-000001.pdf', 'proposal', null],
+];
+foreach ($pdfSmokes as [$tool, $file, $kind, $language]) {
+    $GLOBALS['__client_language'] = null;
+    $r  = mcp_call('tools/call', ['name' => $tool, 'arguments' => ['id' => 1]]);
+    $sc = $r['json']['result']['structuredContent'] ?? [];
+    $bytes = base64_decode((string) ($sc['content_base64'] ?? ''), true);
+    assert_true($tool . ' succeeds', ($r['json']['result']['isError'] ?? true) === false);
+    assert_true($tool . ' decodes to the rendered PDF', $bytes === '%PDF-1.4 stub ' . $kind . ' 1');
+    assert_true($tool . ' filename ' . $file, ($sc['filename'] ?? null) === $file);
+    assert_true($tool . ' sha256 and size match the bytes', ($sc['sha256'] ?? null) === hash('sha256', (string) $bytes) && ($sc['size_bytes'] ?? null) === strlen((string) $bytes));
+    assert_true($tool . ' language ' . ($language === null ? 'untouched (lead)' : 'of customer ' . $language), $GLOBALS['__client_language'] === $language);
+}
+$r = mcp_call('tools/call', ['name' => 'invoices_pdf', 'arguments' => ['id' => 99]]);
+assert_true('invoices_pdf unknown id is a clean error', ($r['json']['result']['isError'] ?? false) === true);
+
+// expenses_get_receipt reads the stored file through its tblfiles row, and
+// refuses a row that points outside the expense upload root.
+$receiptDir = FCPATH . 'uploads/expenses/1/';
+@mkdir($receiptDir, 0755, true);
+file_put_contents($receiptDir . 'receipt.pdf', '%PDF-1.4 stub receipt');
+$ci->db->canned['files'] = [['id' => 1, 'rel_id' => 1, 'rel_type' => 'expense', 'file_name' => 'receipt.pdf', 'filetype' => 'application/pdf', 'dateadded' => '2026-09-01 09:00:00', 'staffid' => 1]];
+$r  = mcp_call('tools/call', ['name' => 'expenses_get_receipt', 'arguments' => ['id' => 1]]);
+$sc = $r['json']['result']['structuredContent'] ?? [];
+assert_true('expenses_get_receipt returns the stored bytes', base64_decode((string) ($sc['content_base64'] ?? ''), true) === '%PDF-1.4 stub receipt' && ($sc['mime'] ?? null) === 'application/pdf');
+$ci->db->canned['files'][0]['file_name'] = '../../../../../../etc/passwd';
+$r = mcp_call('tools/call', ['name' => 'expenses_get_receipt', 'arguments' => ['id' => 1]]);
+assert_true('expenses_get_receipt refuses a path outside the upload root', ($r['json']['result']['isError'] ?? false) === true
+    && str_contains(implode('', array_map(fn ($c) => $c['text'] ?? '', $r['json']['result']['content'] ?? [])), 'not on disk inside'));
+$ci->db->canned['files'] = [];
+$r = mcp_call('tools/call', ['name' => 'expenses_get_receipt', 'arguments' => ['id' => 1]]);
+assert_true('expenses_get_receipt without a receipt is a clean error', ($r['json']['result']['isError'] ?? false) === true);
 
 // 8) v1.5.1 visibility parity. With a restricted (non-admin) staff member,
 // every list applies Perfex's own row predicate - asserted as the exact raw
@@ -382,6 +432,14 @@ vis_reset(['expenses' => ['view_own']]);
 $ci->db->scopedCount['expenses'] = 1;
 $c = vis_call('expenses_get', ['id' => 1]);
 assert_true('expenses_get inside scope succeeds', ! $c['error'] && (int) ($c['sc']['expense']['id'] ?? 0) === 1);
+
+// -- the document reads re-check the same predicate before rendering
+vis_reset(['invoices' => ['view_own']]);
+$ci->db->scopedCount['invoices'] = 0;
+expect_denied('invoices_pdf outside scope', 'invoices_pdf', ['id' => 1], 'Invoice 1 is not visible');
+vis_reset(['expenses' => ['view_own']]);
+$ci->db->scopedCount['expenses'] = 0;
+expect_denied('expenses_get_receipt outside scope', 'expenses_get_receipt', ['id' => 1], 'Expense 1 is not visible');
 
 // -- assignment-scoped modules (gate widens to any staff member, predicate narrows)
 vis_reset(['leads' => []]);

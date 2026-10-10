@@ -227,6 +227,17 @@ class FakeClientsModel
     }
 }
 
+// The sales-document models the PDF tools read: get($id) answers from canned.
+class FakeDocModel
+{
+    public array $canned = [];
+
+    public function get($id = '', $where = [])
+    {
+        return $this->canned[$id] ?? null;
+    }
+}
+
 class FakeLoad
 {
     private $ci;
@@ -244,13 +255,21 @@ class FakeCI
     public $input;
     public $load;
     public $clients_model;
+    public $invoices_model;
+    public $estimates_model;
+    public $credit_notes_model;
+    public $proposals_model;
 
     public function __construct()
     {
-        $this->db            = new FakeDb();
-        $this->input         = new FakeInput();
-        $this->load          = new FakeLoad($this);
-        $this->clients_model = new FakeClientsModel();
+        $this->db                 = new FakeDb();
+        $this->input              = new FakeInput();
+        $this->load               = new FakeLoad($this);
+        $this->clients_model      = new FakeClientsModel();
+        $this->invoices_model     = new FakeDocModel();
+        $this->estimates_model    = new FakeDocModel();
+        $this->credit_notes_model = new FakeDocModel();
+        $this->proposals_model    = new FakeDocModel();
     }
 }
 
@@ -297,3 +316,30 @@ function staff_can($cap, $feature = null, $staff = '')
 }
 function is_admin($staff = '')      { $p = $GLOBALS['__perms']; return $p === null ? true : (bool) ($p['__is_admin'] ?? false); }
 function get_staff_user_id()        { return $GLOBALS['__staff_id']; }
+
+// ---- PDF rendering stubs ----------------------------------------------------
+// Perfex's *_pdf() helpers return a TCPDF object; Output('', 'S') yields the
+// bytes. The stub records which document it rendered and in which language.
+
+class FakePdf
+{
+    public function __construct(private string $kind, private $doc) {}
+
+    public function Output($name = '', $dest = 'I')
+    {
+        return '%PDF-1.4 stub ' . $this->kind . ' ' . ($this->doc->id ?? '?');
+    }
+}
+
+$GLOBALS['__client_language'] = null;
+
+function invoice_pdf($invoice, $tag = '')          { return new FakePdf('invoice', $invoice); }
+function estimate_pdf($estimate, $tag = '')        { return new FakePdf('estimate', $estimate); }
+function credit_note_pdf($credit_note, $tag = '')  { return new FakePdf('credit_note', $credit_note); }
+function proposal_pdf($proposal, $tag = '')        { return new FakePdf('proposal', $proposal); }
+function load_client_language($customer_id = '')   { $GLOBALS['__client_language'] = $customer_id; }
+function format_invoice_number($id)                { return 'INV-' . str_pad((string) $id, 6, '0', STR_PAD_LEFT); }
+function format_estimate_number($id)               { return 'EST-' . str_pad((string) $id, 6, '0', STR_PAD_LEFT); }
+function format_credit_note_number($id)            { return 'CN-' . str_pad((string) $id, 6, '0', STR_PAD_LEFT); }
+function format_proposal_number($id)               { return 'PRO-' . str_pad((string) $id, 6, '0', STR_PAD_LEFT); }
+function slug_it($str, $options = [])              { return trim((string) preg_replace('/[^a-z0-9]+/i', '-', $str), '-'); }

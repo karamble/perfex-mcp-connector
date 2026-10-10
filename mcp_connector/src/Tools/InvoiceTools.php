@@ -57,6 +57,25 @@ final class InvoiceTools extends AbstractTools
         );
     }
 
+    public function invoices_pdf(int $id): array
+    {
+        return $this->guard(
+            'invoices_pdf',
+            ['read', 'invoices'],
+            compact('id'),
+            function (ReadScope $scope) use ($id) {
+                $this->CI->load->model('invoices_model');
+                $invoice = $this->CI->invoices_model->get($id);
+                if (! $invoice) {
+                    throw new ToolCallException('Invoice ' . $id . ' not found.');
+                }
+                $this->assertVisible($scope, 'invoices', $id, 'Invoice');
+
+                return ['id' => $id] + $this->renderPdf(fn () => invoice_pdf($invoice), format_invoice_number($id), (int) $invoice->clientid);
+            }
+        );
+    }
+
     /**
      * Create a DRAFT invoice. Draft-first is deliberate: it avoids invoice-number
      * collisions and lets a human review before the invoice is finalized/sent.

@@ -15,14 +15,15 @@ Free and open source, MIT licensed.
 
 ## What you get
 
-- **110 tools** across customers, contacts, leads, proposals, estimates,
+- **115 tools** across customers, contacts, leads, proposals, estimates,
   invoices, payments, credit notes, contracts, subscriptions, expenses, the
   items catalog, tasks, tickets, projects, knowledge base, announcements,
   notes, a staff directory and custom-field discovery - list/get,
   create/update, and (optional) delete for each, plus conversions
   (lead → customer, estimate → invoice, proposal → invoice), sending,
   payment recording, credit-note application and refunds, expense receipt
-  uploads, ticket replies, task status and comments.
+  uploads and downloads, PDFs of invoices, estimates, credit notes and
+  proposals, ticket replies, task status and comments.
 - **Built on the official MCP PHP SDK** (`mcp/sdk`), bundled - no Composer,
   no shell access needed to install.
 - **Real permission enforcement.** Every call runs as the key's staff member
@@ -149,7 +150,7 @@ record. Administrators see everything.
 
 ## Tool catalog
 
-Read tools (`*_list`, `*_get`) are always available; write and delete tools
+Read tools (`*_list`, `*_get`, the PDF and receipt reads) are always available; write and delete tools
 depend on the switches above. Lists paginate with `limit` (1-100) and
 `offset`.
 
@@ -158,14 +159,14 @@ depend on the switches above. Lists paginate with `limit` (1-100) and
 | Customers | list, get | create, update | delete |
 | Contacts | list, get | create, update | delete |
 | Leads | list, get | create, update, convert_to_customer | delete |
-| Proposals | list, get | create (draft), update, change_status, send, convert_to_invoice | delete |
-| Estimates | list, get | create (draft), update, send, convert_to_invoice | delete |
-| Invoices | list, get | create (draft), update, send, record_payment | delete |
+| Proposals | list, get, pdf | create (draft), update, change_status, send, convert_to_invoice | delete |
+| Estimates | list, get, pdf | create (draft), update, send, convert_to_invoice | delete |
+| Invoices | list, get, pdf | create (draft), update, send, record_payment | delete |
 | Payments | list, get | (record via invoices_record_payment) | delete |
-| Credit notes | list, get | create, update, void, apply_to_invoice, refund_create | delete, unapply |
+| Credit notes | list, get, pdf | create, update, void, apply_to_invoice, refund_create | delete, unapply |
 | Contracts | list, get, types_list | create, update, types_create | delete |
 | Subscriptions | list, get | create, update | - (see notes) |
-| Expenses | list, get, categories_list | create, update, attach_receipt, categories_create | delete |
+| Expenses | list, get, get_receipt, categories_list | create, update, attach_receipt, categories_create | delete |
 | Items (catalog) | list, get | create, update | delete |
 | Tasks | list, get | create, update, change_status, comment_add | delete |
 | Tickets | list, get | create, reply, change_status | delete |
@@ -196,6 +197,15 @@ the content, and stores it where Perfex keeps receipts; one receipt per
 expense, `replace=true` to swap. Deleting an expense removes its attachment
 folder, related tasks and reminders; it is refused while billed on an
 invoice.
+
+**Documents as files.** `invoices_pdf`, `estimates_pdf`, `credit_notes_pdf`
+and `proposals_pdf` render the document through Perfex's own PDF classes -
+the same file as the admin "Download PDF", in the customer's language - and
+`expenses_get_receipt` returns the stored receipt. Each answers with
+`content_base64`, `filename`, `size_bytes` and `sha256`. They are reads:
+nothing is marked sent or viewed and nothing is emailed. The output is large
+by nature, so call them from scripts (archiving, a document-management
+mirror) rather than inside a chat.
 
 **Proposals and contracts.** Both carry a body Perfex renders through merge
 fields. `*_get` returns the raw template; `render_merge_fields=true` returns

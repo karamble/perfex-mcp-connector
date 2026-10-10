@@ -204,6 +204,47 @@ final class ExpenseTools extends AbstractTools
         });
     }
 
+    /**
+     * The receipt stored on an expense, base64-encoded - the read side of
+     * expenses_attach_receipt, under the same 5 MiB cap. The file is
+     * resolved through the database row and must stay inside the expense
+     * upload root; a row whose file is gone is reported, not guessed at.
+     */
+    public function expenses_get_receipt(int $id): array
+    {
+        return $this->guard('expenses_get_receipt', ['read', 'expenses'], compact('id'), function (ReadScope $scope) use ($id) {
+            $this->requireVisibleRow($scope, 'expenses', $id, 'Expense');
+
+            $rows = $this->attachmentRows($id, false);
+            if ($rows === []) {
+                $this->fail('Expense ' . $id . ' has no receipt.');
+            }
+            $row = $rows[0];
+
+            $rootReal = realpath(function_exists('get_upload_path_by_type') ? get_upload_path_by_type('expense') : FCPATH . 'uploads/expenses/');
+            $path     = realpath($this->expenseUploadDir($id, false) . $row['file_name']);
+            if ($rootReal === false || $path === false || ! is_file($path)
+                || ! str_starts_with($path, $rootReal . DIRECTORY_SEPARATOR)) {
+                $this->fail('The receipt of expense ' . $id . ' (' . $row['file_name'] . ') is not on disk inside the expense upload directory.');
+            }
+            $size = filesize($path);
+            if ($size === false || $size > self::MAX_ATTACHMENT_BYTES) {
+                $this->fail('The receipt of expense ' . $id . ' is ' . (int) $size . ' bytes; the cap is ' . self::MAX_ATTACHMENT_BYTES . '.');
+            }
+            $bytes = (string) file_get_contents($path);
+
+            return [
+                'id'             => $id,
+                'filename'       => $row['file_name'],
+                'mime'           => $row['filetype'],
+                'size_bytes'     => strlen($bytes),
+                'sha256'         => hash('sha256', $bytes),
+                'content_base64' => base64_encode($bytes),
+                'receipts_total' => count($rows),
+            ];
+        });
+    }
+
     public function expense_categories_list(?string $search = null, int $limit = 25, int $offset = 0): array
     {
         return $this->guard('expense_categories_list', ['read', 'expense_categories'], compact('search', 'limit', 'offset'), function (ReadScope $scope) use ($search, $limit, $offset) {

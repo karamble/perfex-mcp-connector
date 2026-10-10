@@ -140,6 +140,21 @@ final class CreditNoteTools extends AbstractTools
         });
     }
 
+    public function credit_notes_pdf(int $id): array
+    {
+        return $this->guard('credit_notes_pdf', ['read', 'credit_notes'], compact('id'), function (ReadScope $scope) use ($id) {
+            $this->requireVisibleRow($scope, 'creditnotes', $id, 'Credit note');
+
+            $this->CI->load->model('credit_notes_model');
+            $note = $this->CI->credit_notes_model->get($id);
+            if (! $note) {
+                $this->fail('Credit note ' . $id . ' not found.');
+            }
+
+            return ['id' => $id] + $this->renderPdf(fn () => credit_note_pdf($note), format_credit_note_number($id), (int) $note->clientid);
+        });
+    }
+
     // ----------------------------------------------------------------- writes
 
     /**
