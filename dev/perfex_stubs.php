@@ -224,9 +224,23 @@ class FakeClientsModel
         return $this->canned[$id] ?? null;
     }
 
+    /** Contact rows per customer id, as the model returns them (full table rows). */
+    public array $contacts = [];
+
     public function get_contacts($id = '', $where = ['active' => 1], $whereIn = [])
     {
-        return [];
+        return $this->contacts[$id] ?? [];
+    }
+}
+
+class FakeMiscModel
+{
+    /** Note rows keyed "<rel_type>:<rel_id>", each joined with its staff row as in Perfex. */
+    public array $notes = [];
+
+    public function get_notes($rel_id, $rel_type)
+    {
+        return $this->notes[$rel_type . ':' . $rel_id] ?? [];
     }
 }
 
@@ -262,6 +276,7 @@ class FakeCI
     public $estimates_model;
     public $credit_notes_model;
     public $proposals_model;
+    public $misc_model;
 
     public function __construct()
     {
@@ -273,6 +288,7 @@ class FakeCI
         $this->estimates_model    = new FakeDocModel();
         $this->credit_notes_model = new FakeDocModel();
         $this->proposals_model    = new FakeDocModel();
+        $this->misc_model         = new FakeMiscModel();
     }
 }
 
