@@ -537,6 +537,23 @@ foreach ($listed['json']['result']['tools'] ?? [] as $tool) {
 }
 vis_reset(null, [], 1);
 
+// invoices_update: the overdue reminder switch writes its own column only.
+echo "\n=== invoices_update cancel_overdue_reminders ===\n";
+$ci->invoices_model->canned[15] = (object) ['id' => 15, 'recurring' => 0];
+foreach ([1, 0] as $flag) {
+    $ci->db->updates = [];
+    $r = mcp_call('tools/call', ['name' => 'invoices_update', 'arguments' => ['id' => 15, 'fields' => ['cancel_overdue_reminders' => $flag]]]);
+    $u = array_values(array_filter($ci->db->updates, fn ($x) => $x['table'] === 'invoices'));
+    assert_true("reminder switch {$flag} succeeded", ($r['json']['result']['isError'] ?? true) === false);
+    assert_true("reminder switch {$flag} updates the invoice once", count($u) === 1 && ($u[0]['where']['id'] ?? null) === 15);
+    assert_true("reminder switch {$flag} writes that column alone", ($u[0]['data'] ?? null) === ['cancel_overdue_reminders' => $flag]);
+}
+$ci->db->updates = [];
+$r = mcp_call('tools/call', ['name' => 'invoices_update', 'arguments' => ['id' => 15, 'fields' => ['cancel_overdue_reminders' => 2]]]);
+assert_true('reminder switch 2 is refused', ($r['json']['result']['isError'] ?? false) === true);
+assert_true('a refused reminder switch writes nothing', array_filter($ci->db->updates, fn ($x) => $x['table'] === 'invoices') === []);
+unset($ci->invoices_model->canned[15]);
+
 // 6) session persisted in the store
 echo "\n=== session store ===\n";
 assert_true('session row persisted in DbSessionStore', ! empty($ci->db->sessions));

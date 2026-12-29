@@ -166,7 +166,7 @@ final class InvoiceTools extends AbstractTools
             $allowed = ['duedate', 'clientnote', 'adminnote', 'status', 'terms', 'sale_agent', 'recurring', 'cycles', 'payment_modes',
                 'billing_street', 'billing_city', 'billing_state', 'billing_zip', 'billing_country',
                 'shipping_street', 'shipping_city', 'shipping_state', 'shipping_zip', 'shipping_country',
-                'show_shipping_on_invoice', 'include_shipping'];
+                'show_shipping_on_invoice', 'include_shipping', 'cancel_overdue_reminders'];
             $data = $this->pickAllowed($fields, $allowed);
             if ($data === []) {
                 $this->fail('No updatable fields provided (allowed: ' . implode(', ', $allowed) . ').');
@@ -198,6 +198,13 @@ final class InvoiceTools extends AbstractTools
             }
             if (array_key_exists('duedate', $data)) {
                 $data['duedate'] = to_sql_date($data['duedate']);
+            }
+            if (array_key_exists('cancel_overdue_reminders', $data)) {
+                // The admin form's "prevent overdue reminders" checkbox.
+                if (! in_array($data['cancel_overdue_reminders'], [0, 1, '0', '1'], true)) {
+                    $this->fail('cancel_overdue_reminders must be 0 or 1.');
+                }
+                $data['cancel_overdue_reminders'] = (int) $data['cancel_overdue_reminders'];
             }
             foreach (['billing_street', 'shipping_street'] as $streetField) {
                 if (array_key_exists($streetField, $data)) {

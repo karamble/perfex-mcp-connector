@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `invoices_update` takes `cancel_overdue_reminders` (0/1), the admin form's
+  switch that stops the automatic overdue reminder emails for one invoice.
+
 ## 1.1.0 - 2026-10-10
 
 - Documents as files: `invoices_pdf`, `estimates_pdf`, `credit_notes_pdf` and

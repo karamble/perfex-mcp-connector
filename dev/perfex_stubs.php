@@ -39,6 +39,8 @@ class FakeResult
 
 class FakeDb
 {
+    /** Every update() call, in order: table, where and data. */
+    public array $updates = [];
     public array $sessions = [];          // in-memory sessions table
     public array $canned   = [];          // table => rows for reads
     public int $rateCount  = 0;           // count_all_results for audit (rate limit)
@@ -158,6 +160,7 @@ class FakeDb
     public function update($table, $data)
     {
         $t = $this->strip($table);
+        $this->updates[] = ['table' => $t, 'where' => $this->where, 'data' => $data];
         if ($t === 'mcp_connector_sessions') {
             $id = $this->where['id'] ?? null;
             if ($id !== null) {
