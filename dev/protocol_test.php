@@ -12,7 +12,7 @@
 require __DIR__ . '/perfex_stubs.php';
 require __DIR__ . '/../mcp_connector/vendor/autoload.php';
 
-define('MCP_CONNECTOR_VERSION', '1.1.0');
+define('MCP_CONNECTOR_VERSION', '1.1.1');
 
 use Mcp\Server\Transport\StreamableHttpTransport;
 use Nyholm\Psr7\Factory\Psr17Factory;

@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 - 2026-12-29
 
 - `invoices_update` takes `cancel_overdue_reminders` (0/1), the admin form's
   switch that stops the automatic overdue reminder emails for one invoice.
+- Migration renumbered to 111 (no schema change).
 
 ## 1.1.0 - 2026-10-10
 
