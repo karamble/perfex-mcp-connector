@@ -3,10 +3,10 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Cumulative schema migration for module version 1.1.0.
+ * Cumulative schema migration for module version 1.1.1.
  *
  * ONE migration file ships at a time, numbered for the CURRENT header version
- * (1.1.0 -> 110), and it carries every delta since the first install schema.
+ * (1.1.1 -> 111), and it carries every delta since the first install schema.
  * This is forced by Perfex's App_module_migration::version(), which refuses
  * to run when two pending migrations are more than 1 apart:
  *
@@ -23,7 +23,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  * On release: delete this file, add <new>_version_<new>.php, and carry these
  * guarded statements forward.
  */
-class Migration_Version_110 extends App_module_migration
+class Migration_Version_111 extends App_module_migration
 {
     public function up()
     {

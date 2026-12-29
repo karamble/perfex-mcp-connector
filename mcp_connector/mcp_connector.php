@@ -5,13 +5,13 @@ defined('BASEPATH') or exit('No direct script access allowed');
 /*
 Module Name: MCP Connector
 Description: Turns Perfex CRM into an MCP (Model Context Protocol) server so AI clients like Claude can securely read and manage your CRM through per-key, permission-scoped access.
-Version: 1.1.0
+Version: 1.1.1
 Requires at least: 3.0.*
 Author: UrbanDigital
 */
 
 define('MCP_CONNECTOR_MODULE_NAME', 'mcp_connector');
-define('MCP_CONNECTOR_VERSION', '1.1.0');
+define('MCP_CONNECTOR_VERSION', '1.1.1');
 
 /*
  * The module entry file is required on EVERY request (admin and client area),
