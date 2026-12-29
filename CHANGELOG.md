@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Every tool result is cleared of credential fields at any depth before it is
+  returned: password hashes, reset and verification keys, 2FA state, client
+  addresses and public link keys. `customers_get` returned its contacts'
+  and `notes_list` the note author's full staff row.
+
 ## 1.1.1 - 2026-12-29
 
 - `invoices_update` takes `cancel_overdue_reminders` (0/1), the admin form's

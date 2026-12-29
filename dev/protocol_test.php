@@ -554,6 +554,56 @@ assert_true('reminder switch 2 is refused', ($r['json']['result']['isError'] ?? 
 assert_true('a refused reminder switch writes nothing', array_filter($ci->db->updates, fn ($x) => $x['table'] === 'invoices') === []);
 unset($ci->invoices_model->canned[15]);
 
+// Secrets never leave the server, wherever in a result they sit.
+echo "\n=== results carry no credentials ===\n";
+$secretKeys = ['password', 'new_pass_key', 'new_pass_key_requested', 'google_auth_secret', 'two_factor_auth_code',
+    'two_factor_auth_code_requested', 'email_verification_key', 'last_ip', 'token', 'hash', 'ticketkey', 'short_link'];
+$carriesSecret = function ($data) use (&$carriesSecret, $secretKeys): bool {
+    if (is_object($data)) {
+        $data = get_object_vars($data);
+    }
+    if (! is_array($data)) {
+        return false;
+    }
+    foreach ($data as $k => $v) {
+        if ((is_string($k) && in_array($k, $secretKeys, true)) || $carriesSecret($v)) {
+            return true;
+        }
+    }
+
+    return false;
+};
+$staffRow = ['firstname' => 'Ada', 'lastname' => 'Staff', 'email' => 'ada@example.test'];
+foreach ($secretKeys as $k) {
+    $staffRow[$k] = 'secret-' . $k;
+}
+
+$nested = \PerfexMcp\Tools\AbstractTools::redact([
+    'data' => [(object) ($staffRow + ['inner' => [$staffRow, (object) $staffRow]]), $staffRow],
+    'kept' => ['password_hint' => 'stays', 'n' => 1],
+]);
+assert_true('redact clears arrays and objects at every depth', ! $carriesSecret($nested));
+assert_true('redact keeps the other fields', $nested['data'][0]->firstname === 'Ada' && $nested['data'][0]->inner[1]->email === 'ada@example.test'
+    && $nested['data'][1]['lastname'] === 'Staff' && $nested['kept'] === ['password_hint' => 'stays', 'n' => 1]);
+$extra = \PerfexMcp\Tools\AbstractTools::redact(['signature' => 'x', 'row' => ['signature' => 'y', 'subject' => 's']], ['signature']);
+assert_true('redact takes extra keys', $extra === ['row' => ['subject' => 's']]);
+assert_true('the checker sees a secret when one is there', $carriesSecret(['a' => [(object) ['hash' => 'h']]]));
+
+$ci->clients_model->contacts[1] = [$staffRow + ['id' => 9, 'userid' => 1]];
+$r   = mcp_call('tools/call', ['name' => 'customers_get', 'arguments' => ['id' => 1]]);
+$out = $r['json']['result']['structuredContent'] ?? null;
+assert_true('customers_get returns the contact', ($out['contacts'][0]['email'] ?? '') === 'ada@example.test');
+assert_true('customers_get returns no contact credentials', ! $carriesSecret($r['json']['result'] ?? ['hash' => 1]));
+assert_true('customers_get text carries no credentials', strpos(json_encode($r['json']), 'secret-') === false);
+
+$ci->misc_model->notes['customer:1'] = [(object) ($staffRow + ['id' => 1, 'description' => 'called'])];
+$r   = mcp_call('tools/call', ['name' => 'notes_list', 'arguments' => ['rel_type' => 'customer', 'rel_id' => 1]]);
+$out = $r['json']['result']['structuredContent'] ?? null;
+assert_true('notes_list returns the note', ($out['data'][0]['description'] ?? '') === 'called');
+assert_true('notes_list returns no staff credentials', strpos(json_encode($r['json']), 'secret-') === false && ! $carriesSecret($r['json']['result'] ?? ['hash' => 1]));
+$ci->clients_model->contacts  = [];
+$ci->misc_model->notes        = [];
+
 // 6) session persisted in the store
 echo "\n=== session store ===\n";
 assert_true('session row persisted in DbSessionStore', ! empty($ci->db->sessions));

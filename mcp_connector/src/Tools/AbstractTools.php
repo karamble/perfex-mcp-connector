@@ -55,7 +55,7 @@ abstract class AbstractTools
             } else {
                 $this->requirePermission($permission);
             }
-            $result = $fn($scope);
+            $result = self::redact($fn($scope));
             AuditLogger::log($tool, $args, 'success', null, self::elapsedMs($start));
 
             return $result;
@@ -222,35 +222,56 @@ abstract class AbstractTools
     }
 
     /**
-     * Strip sensitive keys from a record (or list of records) before returning
-     * it to the client. Used for staff/contact rows that carry password hashes,
-     * 2FA secrets and reset keys.
+     * Keys that never leave the server: credentials, reset and verification
+     * keys, 2FA state, client addresses and the public link keys.
      */
-    protected function stripSecrets($data, array $extra = [])
+    private const SECRET_KEYS = [
+        'password', 'new_pass_key', 'new_pass_key_requested', 'google_auth_secret',
+        'two_factor_auth_code', 'two_factor_auth_code_requested', 'email_verification_key',
+        'last_ip', 'token', 'hash', 'ticketkey', 'short_link',
+    ];
+
+    /**
+     * Remove the secret keys from a result at every depth. guard() runs every
+     * tool result through this, so a tool that returns a model row with a
+     * joined staff or contact record cannot hand out its credentials.
+     */
+    public static function redact($data, array $extra = [])
     {
-        $secret = array_merge([
-            'password', 'new_pass_key', 'new_pass_key_requested', 'google_auth_secret',
-            'two_factor_auth_code', 'two_factor_auth_code_requested', 'email_verification_key',
-            'last_ip', 'token', 'hash', 'ticketkey', 'short_link',
-        ], $extra);
+        $secret = $extra === [] ? self::SECRET_KEYS : array_merge(self::SECRET_KEYS, $extra);
 
         if (is_object($data)) {
             foreach ($secret as $k) {
                 unset($data->$k);
             }
+            foreach (get_object_vars($data) as $k => $v) {
+                if (is_array($v) || is_object($v)) {
+                    $data->$k = self::redact($v, $extra);
+                }
+            }
 
             return $data;
         }
         if (is_array($data)) {
-            if ($data !== [] && (is_array(reset($data)) || is_object(reset($data)))) {
-                return array_map(fn ($row) => $this->stripSecrets($row, $extra), $data);
-            }
-            foreach ($secret as $k) {
-                unset($data[$k]);
+            foreach ($data as $k => $v) {
+                if (is_string($k) && in_array($k, $secret, true)) {
+                    unset($data[$k]);
+                } elseif (is_array($v) || is_object($v)) {
+                    $data[$k] = self::redact($v, $extra);
+                }
             }
         }
 
         return $data;
+    }
+
+    /**
+     * Strip the secret keys, plus any extra ones, from a record or a list of
+     * records. For keys only one document type carries (a signature image).
+     */
+    protected function stripSecrets($data, array $extra = [])
+    {
+        return self::redact($data, $extra);
     }
 
     /**
