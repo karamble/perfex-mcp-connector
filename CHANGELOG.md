@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 - 2026-12-29
 
 - Every tool result is cleared of credential fields at any depth before it is
   returned: password hashes, reset and verification keys, 2FA state, client
   addresses and public link keys. `customers_get` returned its contacts'
   and `notes_list` the note author's full staff row.
+- Migration renumbered to 112 (no schema change).
 
 ## 1.1.1 - 2026-12-29
 
